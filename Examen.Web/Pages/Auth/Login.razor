@@ -1,0 +1,81 @@
+@page "/login"
+@using Examen.Models.Requests
+@using Examen.Web.Configuration
+@using Examen.Web.Services.Interfaces
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAuthService AuthService
+@inject ExamenAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<PageTitle>Iniciar sesión — ExamenAPP</PageTitle>
+
+<div class="login-shell">
+    <div class="login-bg-text">E</div>
+
+    <div class="login-card">
+        <div class="login-logo">ExamenAPP</div>
+        <p class="login-tagline">Sistema de evaluación de competencias</p>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="HandleLoginAsync">
+            <div class="form-group">
+                <label class="form-label">Correo electrónico</label>
+                <input class="form-input"
+                       type="email"
+                       placeholder="Ingresa tu correo"
+                       @bind="_model.Email"
+                       disabled="@_loading" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Contraseña</label>
+                <input class="form-input"
+                       type="password"
+                       placeholder="Ingresa tu contraseña"
+                       @bind="_model.Password"
+                       disabled="@_loading" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block" disabled="@_loading">
+                @if (_loading)
+                {
+                    <span class="spinner"></span>
+                    <span>Verificando...</span>
+                }
+                else
+                {
+                    <span>Continuar →</span>
+                }
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private readonly LoginRequest _model = new();
+    private bool _loading;
+    private string? _error;
+
+    private async Task HandleLoginAsync()
+    {
+        _error = null;
+        _loading = true;
+
+        var user = await AuthService.LoginAsync(_model);
+
+        if (user is null)
+        {
+            _error = "Usuario no encontrado. Verifica tu correo e intenta de nuevo.";
+            _loading = false;
+            return;
+        }
+
+        await AuthStateProvider.MarkUserAsAuthenticatedAsync(user);
+        Nav.NavigateTo("/");
+    }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.1.0" />
+  <PropertyGroup>
+    <Name>Examen.Database</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.Sql150DatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CI</ModelCollation>
+    <ProjectGuid>{3e1959b5-5c6b-4bbb-9521-21b631d54fc1}</ProjectGuid>
+    <TargetDatabaseSet>True</TargetDatabaseSet>
+    <TargetFramework>net472</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Build Remove="Scripts\*.sql" />
+    <PostDeploy Include="Scripts\*.sql" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Tables\" />
+  </ItemGroup>
+</Project>

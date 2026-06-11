@@ -1,0 +1,202 @@
+@page "/exam/{SessionId:int}"
+@attribute [Authorize]
+@implements IDisposable
+@using Examen.Models.Entities
+@using Examen.Models.Requests
+@using Examen.Models.Responses
+@using Examen.Web.Models
+@using Examen.Web.Pages.Shared
+@inject IExamService ExamService
+@inject ExamState ExamState
+@inject NavigationManager Nav
+@inject IDialogService DialogService
+
+<PageTitle>Examen — ExamenApp</PageTitle>
+
+@if (_questions.Count == 0)
+{
+    <div class="exam-empty-state">
+        <div class="exam-empty-message">Sesión no encontrada.</div>
+        <a href="/start" class="btn btn-ghost">← Volver</a>
+    </div>
+    return;
+}
+
+<div class="exam-shell">
+    <div class="question-backdrop-number">@(_current + 1)</div>
+
+    <div class="exam-topbar">
+        <span class="exam-counter">Pregunta @(_current + 1) de @_questions.Count</span>
+        <div class="exam-timer @(_elapsed.TotalMinutes >= 45 ? "warning" : "")">
+            <div class="timer-dot"></div>
+            @_elapsed.ToString(@"mm\:ss")
+        </div>
+    </div>
+
+    <div class="exam-progress-track">
+        <div class="exam-progress-fill" style="width:@(ProgressPct)%"></div>
+    </div>
+
+    <div class="exam-question-area" key="@_current">
+        <div>
+            <span class="question-skill-tag">@CurrentQuestion.Skill</span>
+            <span class="question-level-tag">@CurrentQuestion.CompetencyLevel</span>
+        </div>
+        <p class="question-text">@CurrentQuestion.QuestionText</p>
+        <div class="answer-area">
+            <textarea class="answer-textarea"
+                      placeholder="Escribe tu respuesta aquí..."
+                      maxlength="2000"
+                      @bind="CurrentAnswer"
+                      @bind:event="oninput"></textarea>
+            <span class="char-count">@(CurrentAnswer?.Length ?? 0) / 2000</span>
+        </div>
+    </div>
+
+    <div class="exam-nav">
+        <button class="btn btn-ghost"
+                @onclick="PrevQuestion"
+                disabled="@(_current == 0)">
+            ← Anterior
+        </button>
+
+        <div class="exam-dots">
+            @for (var i = 0; i < _questions.Count; i++)
+            {
+                var idx = i;
+                var hasAnswer = ExamState.Answers.ContainsKey(_questions[idx].CompetencyId)
+                    && !string.IsNullOrWhiteSpace(ExamState.Answers[_questions[idx].CompetencyId]);
+                <div class="exam-dot @(idx == _current ? "current" : hasAnswer ? "answered" : "")"></div>
+            }
+        </div>
+
+        @if (_current < _questions.Count - 1)
+        {
+            <button class="btn btn-ghost" @onclick="NextQuestion">
+                Siguiente →
+            </button>
+        }
+        else
+        {
+            <button class="btn btn-primary"
+                    @onclick="ConfirmSubmitAsync"
+                    disabled="@(_submitting || AnsweredCount == 0)">
+                @if (_submitting)
+                {
+                    <span class="spinner"></span>
+                    <span>Evaluando...</span>
+                }
+                else
+                {
+                    <span>Finalizar (@AnsweredCount/@_questions.Count)</span>
+                }
+            </button>
+        }
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-error alert-mt">@_error</div>
+    }
+</div>
+
+@code {
+    [Parameter] public int SessionId { get; set; }
+
+    private List<QuestionForExamResult> _questions = [];
+    private int _current;
+    private bool _submitting;
+    private string? _error;
+    private System.Timers.Timer? _timer;
+    private TimeSpan _elapsed = TimeSpan.Zero;
+
+    private QuestionForExamResult CurrentQuestion => _questions[_current];
+    private double ProgressPct => (_current + 1.0) / _questions.Count * 100;
+    private int AnsweredCount => ExamState.Answers.Count(a => !string.IsNullOrWhiteSpace(a.Value));
+
+    private string CurrentAnswer
+    {
+        get => ExamState.Answers.TryGetValue(CurrentQuestion.CompetencyId, out var v) ? v : string.Empty;
+        set => ExamState.Answers[CurrentQuestion.CompetencyId] = value;
+    }
+
+    protected override void OnInitialized()
+    {
+        if (ExamState.CurrentSessionId != SessionId || ExamState.CurrentQuestions.Count == 0)
+        {
+            Nav.NavigateTo("/start");
+            return;
+        }
+
+        _questions = ExamState.CurrentQuestions;
+
+        _timer = new System.Timers.Timer(1000);
+        _timer.Elapsed += (_, _) =>
+        {
+            _elapsed = _elapsed.Add(TimeSpan.FromSeconds(1));
+            InvokeAsync(StateHasChanged);
+        };
+        _timer.Start();
+    }
+
+    private void NextQuestion()
+    {
+        if (_current < _questions.Count - 1)
+            _current++;
+    }
+
+    private void PrevQuestion()
+    {
+        if (_current > 0)
+            _current--;
+    }
+
+    private async Task ConfirmSubmitAsync()
+    {
+        var parameters = new DialogParameters<PopUp>
+        {
+            { x => x.PopUpModel, new PopUpModel
+                {
+                    Type       = PopUpType.Confirm,
+                    Title      = "Finalizar examen",
+                    Message    = $"¿Estás seguro? Tienes {AnsweredCount} de {_questions.Count} preguntas respondidas. Esta acción no se puede deshacer.",
+                    ButtonText = "Finalizar",
+                    Color      = Color.Error
+                }
+            }
+        };
+        var dialog = await DialogService.ShowAsync<PopUp>(string.Empty, parameters);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+            await SubmitExamAsync();
+    }
+
+    private async Task SubmitExamAsync()
+    {
+        _error = null;
+        _submitting = true;
+        _timer?.Stop();
+
+        var answers = ExamState.Answers
+            .Where(a => !string.IsNullOrWhiteSpace(a.Value))
+            .Select(a => new SubmitAnswerRequest { CompetencyId = a.Key, AnswerText = a.Value });
+
+        var evaluations = await ExamService.SubmitBatchAsync(SessionId, answers);
+
+        if (evaluations is null)
+        {
+            _error = "Error al enviar las respuestas. Intenta de nuevo.";
+            _submitting = false;
+            _timer?.Start();
+            return;
+        }
+
+        ExamState.LastEvaluations = evaluations;
+        Nav.NavigateTo($"/exam/{SessionId}/results");
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+    }
+}

@@ -1,0 +1,101 @@
+@page "/"
+@attribute [AllowAnonymous]
+@using Examen.Models.Responses
+@inject ExamenAuthStateProvider AuthStateProvider
+
+<PageTitle>ExamenAPP</PageTitle>
+
+@if (!_initialized)
+{
+    return;
+}
+
+@if (_authResult is not null)
+{
+    <div class="page-header">
+        <p class="page-eyebrow">Panel principal</p>
+        <h1 class="page-title">Bienvenido, @_authResult.FirstName</h1>
+        <p class="page-subtitle">¿Qué deseas hacer hoy?</p>
+    </div>
+
+    <div class="action-grid">
+
+        @if (_authResult.Role == "Admin")
+        {
+            <a href="/questions/generate" class="action-card">
+                <div class="action-icon">⚡</div>
+                <div class="action-title">Generar preguntas</div>
+                <p class="action-desc">
+                    Genera preguntas de evaluación usando IA para todas las competencias o una selección específica.
+                </p>
+                <div class="action-arrow">→</div>
+            </a>
+        }
+
+        @if (_authResult.Role == "Postulante")
+        {
+            <a href="/start" class="action-card">
+                <div class="action-icon">◉</div>
+                <div class="action-title">Iniciar examen</div>
+                <p class="action-desc">
+                    Comienza una nueva sesión de evaluación respondiendo preguntas de competencias profesionales.
+                </p>
+                <div class="action-arrow">→</div>
+            </a>
+        }
+
+    </div>
+}
+else
+{
+    <div class="landing-shell">
+        <div class="landing-bg-text">E</div>
+
+        <div class="landing-content">
+            <div class="landing-brand">
+                <span class="brand-dot"></span>
+                ExamenAPP
+            </div>
+
+            <div class="landing-hero">
+                <p class="page-eyebrow">Evaluación de competencias</p>
+                <h1 class="landing-title">Tu perfil,<br />evaluado con IA.</h1>
+                <p class="landing-desc">
+                    Responde preguntas calibradas para tu rol. Cada respuesta es analizada
+                    en tiempo real por inteligencia artificial para darte un puntaje preciso
+                    y retroalimentación detallada por competencia.
+                </p>
+            </div>
+
+            <div class="landing-features">
+                <div class="landing-feature">
+                    <span class="feature-dot"></span>
+                    <span>Preguntas por competencia</span>
+                </div>
+                <div class="landing-feature">
+                    <span class="feature-dot"></span>
+                    <span>Análisis en tiempo real con IA</span>
+                </div>
+                <div class="landing-feature">
+                    <span class="feature-dot"></span>
+                    <span>Retroalimentación detallada por habilidad</span>
+                </div>
+            </div>
+
+            <a href="/login" class="btn btn-primary btn-lg landing-cta">
+                Iniciar sesión →
+            </a>
+        </div>
+    </div>
+}
+
+@code {
+    private AuthResult? _authResult;
+    private bool _initialized;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _authResult = await AuthStateProvider.GetStoredAuthResultAsync();
+        _initialized = true;
+    }
+}

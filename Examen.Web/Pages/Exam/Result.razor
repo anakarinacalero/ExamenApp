@@ -1,0 +1,104 @@
+@page "/exam/results"
+@attribute [Authorize]
+@using Examen.Models.Responses
+@using Examen.Web.Configuration
+@using Examen.Web.Services.Interfaces
+@inject IResultService ResultService
+@inject ExamenAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<PageTitle>Resultados — ExamenApp</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-header">
+        <p class="page-eyebrow">Resultados</p>
+        <h1 class="page-title">Cargando...</h1>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="page-header">
+        <p class="page-eyebrow">Resultados</p>
+        <h1 class="page-title">Historial de exámenes</h1>
+    </div>
+    <div class="alert alert-error">@_error</div>
+}
+else
+{
+    <div class="page-header">
+        <p class="page-eyebrow">Resultados</p>
+        <h1 class="page-title">Historial de exámenes</h1>
+        <p class="page-subtitle">Todas tus sesiones completadas.</p>
+    </div>
+
+    @if (!_sessions.Any())
+    {
+        <div class="card card-narrow">
+            <p class="text-muted">No hay sesiones completadas aún.</p>
+        </div>
+    }
+    else
+    {
+        @foreach (var session in _sessions)
+        {
+            <div class="card card-list-item">
+                <div class="session-header">
+                    <span class="session-id-label">Sesión #@session.SesionId</span>
+                    <span class="session-status @(session.Passed ? "session-status-pass" : "session-status-fail")">
+                        @(session.Passed ? "Aprobado" : "Reprobado")
+                    </span>
+                </div>
+                <div class="session-stats">
+                    <div>
+                        <div class="session-stat-label">Puntaje</div>
+                        <div class="session-stat-value-lg">@session.TotalScore.ToString("F1")</div>
+                    </div>
+                    <div>
+                        <div class="session-stat-label">Nivel</div>
+                        <div class="session-stat-value-md">@session.GlobalLevel</div>
+                    </div>
+                    <div>
+                        <div class="session-stat-label">Duración</div>
+                        <div class="session-stat-value-md">@FormatDuration(session.TotalDurationSeconds)</div>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(session.SkillComment))
+                {
+                    <div class="session-comment">@session.SkillComment</div>
+                }
+            </div>
+        }
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private IEnumerable<SessionResult> _sessions = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authResult = await AuthStateProvider.GetStoredAuthResultAsync();
+        if (authResult is null)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        var sessions = await ResultService.GetUserSessionsAsync(authResult.EntityId);
+        if (sessions is null)
+            _error = "No se pudieron cargar los resultados. Intenta más tarde.";
+        else
+            _sessions = sessions;
+
+        _loading = false;
+    }
+
+    private static string FormatDuration(int pSeconds)
+    {
+        var minutes = pSeconds / 60;
+        var seconds = pSeconds % 60;
+        return $"{minutes}m {seconds:D2}s";
+    }
+}

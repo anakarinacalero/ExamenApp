@@ -1,0 +1,45 @@
+@using Examen.Web.Models
+@using Examen.Models.Responses
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@PopUpModel.Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (PopUpModel.Type == PopUpType.SessionResult && PopUpModel.SessionResult is not null)
+        {
+            <MudText><b>Score:</b> @PopUpModel.SessionResult.TotalScore</MudText>
+            <MudText><b>Level:</b> @PopUpModel.SessionResult.GlobalLevel</MudText>
+            <MudText><b>Passed:</b> @(PopUpModel.SessionResult.Passed ? "Yes" : "No")</MudText>
+            <MudText><b>Duration:</b> @PopUpModel.SessionResult.TotalDurationSeconds s</MudText>
+            @if (!string.IsNullOrEmpty(PopUpModel.SessionResult.SkillComment))
+            {
+                <MudText><b>Comment:</b> @PopUpModel.SessionResult.SkillComment</MudText>
+            }
+        }
+        else
+        {
+            <MudText>@PopUpModel.Message</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (PopUpModel.Type == PopUpType.Confirm)
+        {
+            <MudButton OnClick="Cancel">Cancel</MudButton>
+        }
+        <MudButton Color="@PopUpModel.Color" Variant="Variant.Filled" OnClick="Submit">
+            @PopUpModel.ButtonText
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; }
+
+    [Parameter]
+    public PopUpModel PopUpModel { get; set; }
+
+    private void Submit() => MudDialog.Close(DialogResult.Ok(true));
+    private void Cancel() => MudDialog.Cancel();
+}

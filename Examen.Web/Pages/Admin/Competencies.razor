@@ -1,0 +1,91 @@
+@page "/questions/competencies"
+@attribute [Authorize]
+@using Examen.Models.Entities
+
+@inject ICompetencyService CompetencyService
+
+
+<div class="page-header">
+    <p class="page-eyebrow">Administración</p>
+    <h1 class="page-title">Competencias</h1>
+    <p class="page-subtitle">Habilidades y niveles de evaluación por cargo.</p>
+</div>
+
+<MudTable Items="@_competencies"
+          Breakpoint="Breakpoint.Sm"
+          LoadingProgressColor="Color.Info"
+          Dense="@_dense"
+          Hover="@_hover"
+          Bordered="@_bordered"
+          Striped="@_striped"
+          Filter="new Func<CompetencyModel, bool>(FilterFunc)"
+          @bind-SelectedItem="_selectedItem">
+    <ToolBarContent>
+        <MudText Typo="Typo.h6" Class="mud-app-title">Competencias</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="_searchString"
+                      Placeholder="Buscar..."
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      IconSize="Size.Medium"
+                      Class="mt-0" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Cargo</MudTh>
+        <MudTh>Habilidad</MudTh>
+        <MudTh>Nivel</MudTh>
+        <MudTh>Pregunta</MudTh>
+        <MudTh>Generada</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Cargo">@context.JobPosition</MudTd>
+        <MudTd DataLabel="Habilidad">@context.Skill</MudTd>
+        <MudTd DataLabel="Nivel">
+            <span class="level-badge level-badge-@GetLevelClass(context.CompetencyLevel)">@context.CompetencyLevel</span>
+        </MudTd>
+        <MudTd DataLabel="Pregunta">@context.QuestionText</MudTd>
+        <MudTd DataLabel="Generada">@context.GeneratedAt?.ToString("dd/MM/yyyy HH:mm")</MudTd>
+    </RowTemplate>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new int[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+<MudSwitch @bind-Value="_hover" Color="Color.Primary">Hover</MudSwitch>
+<MudSwitch @bind-Value="_dense" Color="Color.Secondary">Dense</MudSwitch>
+<MudSwitch @bind-Value="_striped" Color="Color.Tertiary">Striped</MudSwitch>
+<MudSwitch @bind-Value="_bordered" Color="Color.Warning">Bordered</MudSwitch>
+<MudSpacer />
+
+    
+
+@code {
+    private List<CompetencyModel> _competencies = new();
+    private string _searchString = string.Empty;
+    private CompetencyModel? _selectedItem;
+    private bool _dense;
+    private bool _hover    = true;
+    private bool _striped;
+    private bool _bordered;
+
+    private static string GetLevelClass(string pLevel) => pLevel?.ToLowerInvariant() switch
+    {
+        "básico"     or "basico"     => "primary",
+        "intermedio"                 => "secondary",
+        "avanzado"                   => "tertiary",
+        _                            => "default"
+    };
+
+    private bool FilterFunc(CompetencyModel pElement)
+    {
+        if (string.IsNullOrWhiteSpace(_searchString)) return true;
+        if (pElement.JobPosition.Contains(_searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (pElement.Skill.Contains(_searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        if (pElement.CompetencyLevel.Contains(_searchString, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _competencies = await CompetencyService.GetCompetenciesAsync();
+    }
+}

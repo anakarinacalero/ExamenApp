@@ -1,0 +1,99 @@
+﻿@page "/Register"
+@using Examen.Models.Requests
+@using Examen.Web.Configuration
+@using Examen.Web.Services.Interfaces
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAuthService AuthService
+@inject ExamenAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<PageTitle>Regístrate — ExamenAPP</PageTitle>
+
+<div class="login-shell">
+    <div class="login-bg-text">E</div>
+
+    <div class="login-card">
+        <div class="login-logo">ExamenAPP</div>
+        <p class="login-tagline">Sistema de evaluación de competencias</p>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="HandleRegisterAsync">
+            <div class="form-group">
+                <label class="form-label">Nombre</label>
+                <input class="form-input"
+                       type="text"
+                       placeholder="Ingresa tu nombre"
+                       @bind="_model.FirstName"
+                       disabled="@_loading" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Apellido</label>
+                <input class="form-input"
+                       type="text"
+                       placeholder="Ingresa tu apellido"
+                       @bind="_model.LastName"
+                       disabled="@_loading" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Correo electrónico</label>
+                <input class="form-input"
+                       type="email"
+                       placeholder="Ingresa tu correo"
+                       @bind="_model.Email"
+                       disabled="@_loading" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Contraseña</label>
+                <input class="form-input"
+                       type="password"
+                       placeholder="Ingresa tu contraseña"
+                       @bind="_model.Password"
+                       disabled="@_loading" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block" disabled="@_loading">
+                @if (_loading)
+                {
+                    <span class="spinner"></span>
+                    <span>Verificando...</span>
+                }
+                else
+                {
+                    <span>Continuar →</span>
+                }
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterUserRequest _model = new();
+    private bool _loading;
+    private string? _error;
+
+    private async Task HandleRegisterAsync()
+    {
+        _error = null;
+        _loading = true;
+
+        var result = await AuthService.RegisterAsync(_model);
+
+        if (result is null)
+        {
+            _error = "No fue posible completar el registro. Intenta de nuevo.";
+            _loading = false;
+            return;
+        }
+
+        await AuthStateProvider.MarkUserAsAuthenticatedAsync(result);
+        Nav.NavigateTo("/home");
+    }
+}

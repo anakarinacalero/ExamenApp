@@ -1,0 +1,108 @@
+@page "/exam/start"
+@attribute [Authorize]
+@using Examen.Models.Entities
+@using Examen.Web.Configuration
+@using Examen.Web.Services.Interfaces
+@using Examen.Web.Models
+@using Examen.Web.Pages.Shared
+@inject IExamService ExamService
+@inject ExamenAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+@inject ExamState ExamState
+@inject IDialogService DialogService
+
+<PageTitle>Iniciar examen — ExamenApp</PageTitle>
+
+@if (_userModel is null)
+{
+    return;
+}
+
+<div class="page-header">
+    <p class="page-eyebrow">Flujo 2</p>
+    <h1 class="page-title">Hola @_userModel.FirstName, Inicia tu examen</h1>
+    <p class="page-subtitle">Configura la sesión de evaluación y comienza cuando estés listo.</p>
+</div>
+
+<div class="card card-form">
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <button class="btn btn-primary btn-lg btn-block" @onclick="ConfirmBeginExamAsync" disabled="@_loading">
+        @if (_loading)
+        {
+            <span class="spinner"></span>
+            <span>Preparando examen...</span>
+        }
+        else
+        {
+            <span>Comenzar →</span>
+        }
+    </button>
+</div>
+
+@code {
+    private bool _loading;
+    private string? _error;
+    private UserModel? _userModel;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authResult = await AuthStateProvider.GetStoredAuthResultAsync();
+        if (authResult is null)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        _userModel = new UserModel
+        {
+            UserId    = authResult.EntityId,
+            FirstName = authResult.FirstName,
+            LastName  = authResult.LastName
+        };
+    }
+
+    private async Task ConfirmBeginExamAsync()
+    {
+        var parameters = new DialogParameters<PopUp>
+        {
+            { x => x.PopUpModel, new PopUpModel
+                {
+                    Type       = PopUpType.Confirm,
+                    Title      = "Iniciar examen",
+                    Message    = "Una vez iniciado el examen no podrás pausarlo. ¿Comenzar ahora?",
+                    ButtonText = "Comenzar",
+                    Color      = Color.Primary
+                }
+            }
+        };
+        var dialog = await DialogService.ShowAsync<PopUp>(string.Empty, parameters);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+            await BeginExam();
+    }
+
+    private async Task BeginExam()
+    {
+        _error = null;
+        _loading = true;
+
+        var result = await ExamService.GetPendingSessionAsync();
+
+        if (result is null || !result.Questions.Any())
+        {
+            _error = "No tienes ningún examen pendiente. Contacta al administrador.";
+            _loading = false;
+            return;
+        }
+
+        ExamState.Reset();
+        ExamState.CurrentSessionId = result.SessionId;
+        ExamState.CurrentQuestions = result.Questions.ToList();
+
+        Nav.NavigateTo($"/exam/{result.SessionId}");
+    }
+}

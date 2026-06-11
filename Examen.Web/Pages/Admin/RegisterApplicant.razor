@@ -1,0 +1,212 @@
+@page "/admin/postulantes/registro"
+@using Examen.Models.Requests
+
+<PageTitle>Registro de postulantes</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudText Typo="Typo.h5" Class="mb-4">Registro de postulantes</MudText>
+
+        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true"
+                 ActivePanelIndexChanged="OnTabChangedAsync">
+
+            @* ───────────── TAB 1 — REGISTRO ───────────── *@
+            <MudTabPanel Text="Registro">
+                <MudGrid Class="mt-3">
+
+                    @* Datos personales *@
+                    <MudItem xs="12" md="8">
+                        <MudCard>
+                            <MudCardContent>
+                                <MudText Typo="Typo.subtitle1" Class="mb-3">Datos personales</MudText>
+                                <MudForm @ref="_form">
+                                    <MudGrid>
+                                        <MudItem xs="12" sm="6">
+                                            <MudTextField @bind-Value="_model.FirstName"
+                                                          Label="Nombre"
+                                                          Required="true"
+                                                          RequiredError="El nombre es obligatorio." />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudTextField @bind-Value="_model.LastName"
+                                                          Label="Apellido"
+                                                          Required="true"
+                                                          RequiredError="El apellido es obligatorio." />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <MudTextField @bind-Value="_model.Email"
+                                                          Label="Email"
+                                                          InputType="InputType.Email"
+                                                          Required="true"
+                                                          RequiredError="El email es obligatorio." />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <MudTextField @bind-Value="_model.Password"
+                                                          Label="Contraseña inicial"
+                                                          InputType="InputType.Password"
+                                                          Required="true"
+                                                          RequiredError="La contraseña es obligatoria."
+                                                          Adornment="Adornment.End"
+                                                          AdornmentIcon="@Icons.Material.Filled.Refresh"
+                                                          OnAdornmentClick="GeneratePassword"
+                                                          AdornmentAriaLabel="Generar contraseña aleatoria" />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <MudNumericField T="int?"
+                                                             @bind-Value="_questionCount"
+                                                             Label="Nº de preguntas (opcional)"
+                                                             Min="1"
+                                                             Max="127"
+                                                             HelperText="Si se especifica, se crea una sesión de examen inmediatamente." />
+                                        </MudItem>
+                                    </MudGrid>
+                                </MudForm>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+
+                    @* Foto *@
+                    <MudItem xs="12" md="4">
+                        <MudCard Class="card-full-height">
+                            <MudCardContent Class="d-flex flex-column align-center gap-3">
+                                <MudText Typo="Typo.subtitle1">Foto de perfil</MudText>
+                                <MudAvatar Class="avatar-lg">
+                                    @if (!string.IsNullOrEmpty(_photoDataUrl))
+                                    {
+                                        <MudImage Src="@_photoDataUrl" Alt="Vista previa" ObjectFit="ObjectFit.Cover" />
+                                    }
+                                    else
+                                    {
+                                        <MudIcon Icon="@Icons.Material.Filled.Person" Class="icon-hero" />
+                                    }
+                                </MudAvatar>
+                                <MudFileUpload T="IBrowserFile" FilesChanged="HandlePhotoSelected" Accept="image/*">
+                                    <ActivatorContent>
+                                        <MudButton Variant="Variant.Outlined"
+                                                   StartIcon="@Icons.Material.Filled.Upload">
+                                            Subir foto
+                                        </MudButton>
+                                    </ActivatorContent>
+                                </MudFileUpload>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Máx. 50 KB</MudText>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+
+                    @* Botón submit *@
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.PersonAdd"
+                                   OnClick="RegisterApplicantAsync"
+                                   Disabled="_isRegistering">
+                            @(_isRegistering ? "Registrando..." : "Registrar postulante")
+                        </MudButton>
+                    </MudItem>
+
+                    @* Tarjeta de credenciales *@
+                    @if (_lastRegistered is not null)
+                    {
+                        <MudItem xs="12" md="8">
+                            <MudAlert Severity="Severity.Success" Class="mt-1">
+                                <MudText Typo="Typo.subtitle2" Class="mb-2">
+                                    <b>@_lastRegistered.FirstName @_lastRegistered.LastName</b> registrado correctamente.
+                                </MudText>
+                                <MudText>Comparte estas credenciales con el postulante:</MudText>
+                                <MudText Class="mt-1">Email: <b>@_lastCreatedEmail</b></MudText>
+                                <MudText>Contraseña: <b>@_lastCreatedPassword</b></MudText>
+                            </MudAlert>
+                        </MudItem>
+                    }
+
+                </MudGrid>
+            </MudTabPanel>
+
+            @* ───────────── TAB 2 — POSTULANTES ───────────── *@
+            <MudTabPanel Text="Postulantes">
+                @if (_isLoadingUsers)
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="my-3" />
+                }
+                else
+                {
+                    <MudTextField @bind-Value="_searchText"
+                                  Placeholder="Buscar por nombre..."
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  Immediate="true"
+                                  Class="mb-4 mt-3" />
+
+                    <MudTable Items="@FilteredApplicants" Hover="true" Striped="true" Dense="true">
+                        <HeaderContent>
+                            <MudTh></MudTh>
+                            <MudTh>Nombre</MudTh>
+                            <MudTh>Sesiones</MudTh>
+                            <MudTh>Última puntuación</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="row">
+                            <MudTd>
+                                <MudAvatar Color="Color.Secondary" Size="Size.Small">
+                                    @(row.FirstName.Length > 0 ? row.FirstName[0] : '?')@(row.LastName.Length > 0 ? row.LastName[0] : '?')
+                                </MudAvatar>
+                            </MudTd>
+                            <MudTd DataLabel="Nombre">@row.FirstName @row.LastName</MudTd>
+                            <MudTd DataLabel="Sesiones">@row.SessionCount</MudTd>
+                            <MudTd DataLabel="Última puntuación">
+                                @if (row.LastScore.HasValue)
+                                {
+                                    <MudChip T="string"
+                                             Color="@(row.LastScore >= 6 ? Color.Success : Color.Error)"
+                                             Size="Size.Small">
+                                        @row.LastScore.Value.ToString("F1")
+                                    </MudChip>
+                                }
+                                else
+                                {
+                                    <MudText Color="Color.Secondary" Typo="Typo.body2">Sin sesiones</MudText>
+                                }
+                            </MudTd>
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.AddTask"
+                                               Color="Color.Primary"
+                                               Title="Nueva sesión"
+                                               Size="Size.Small"
+                                               OnClick="@(() => OpenSessionDialog(row.UserId))" />
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudTabPanel>
+
+        </MudTabs>
+
+        @* ───────────── DIALOG NUEVA SESIÓN ───────────── *@
+        <MudDialog @bind-Visible="_dialogOpen">
+            <TitleContent>
+                <MudText Typo="Typo.h6">Nueva sesión de examen</MudText>
+            </TitleContent>
+            <DialogContent>
+                <MudNumericField T="int"
+                                 @bind-Value="_newSessionQuestionCount"
+                                 Label="Nº de preguntas"
+                                 Min="1"
+                                 Max="127"
+                                 Required="true" />
+            </DialogContent>
+            <DialogActions>
+                <MudButton OnClick="@(() => _dialogOpen = false)">Cancelar</MudButton>
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           OnClick="CreateSessionAsync"
+                           Disabled="_isCreatingSession">
+                    @(_isCreatingSession ? "Creando..." : "Asignar")
+                </MudButton>
+            </DialogActions>
+        </MudDialog>
+
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Warning">No tienes permisos para acceder a esta página.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>

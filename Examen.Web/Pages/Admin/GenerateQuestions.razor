@@ -1,0 +1,225 @@
+@page "/questions/generate"
+@attribute [Authorize]
+@inject NavigationManager Nav
+@inject ICompetencyService CompetencyService
+@inject IQuestionService QuestionService
+@inject IDialogService DialogService
+@using Examen.Models.Entities
+@using Examen.Models.Responses
+@using Examen.Web.Models
+@using Examen.Web.Pages.Shared
+
+<PageTitle>Generar preguntas</PageTitle>
+
+<div class="page-header">
+    <p class="page-eyebrow">Administración</p>
+    <h1 class="page-title">Generar preguntas</h1>
+    <p class="page-subtitle">Crea preguntas de evaluación con IA.</p>
+</div>
+
+<MudPaper Class="pa-6">
+
+
+<MudTabs Elevation="0"
+         Rounded="true"
+         ApplyEffectsToContainer="true"
+         TabPanelsClass="pa-6"
+         @bind-ActivePanelIndex="_tabIndex">
+
+    <MudTabPanel Text="Todas las competencias">
+        <MudText Typo="Typo.body2" Class="mb-6">
+            Se generará una pregunta para cada competencia registrada.
+        </MudText>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   Loading="_loading"
+                   OnClick="ConfirmGenerateAllAsync">
+            Generar preguntas
+        </MudButton>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Selección manual">
+        <MudText Typo="Typo.body2" Class="mb-4">
+            @_selectedCompetencies.Count seleccionadas
+        </MudText>
+
+        @if (_loadingCompetencies)
+        {
+            <div class="d-flex justify-center pa-8">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+            </div>
+        }
+        else
+        {
+            <div class="scroll-container">
+                <MudGrid>
+                    @foreach (var c in _competencies)
+                    {
+                        var selected = _selectedCompetencies.Contains(c.CompetencyId);
+                        <MudItem xs="12" md="6">
+                            <MudPaper Elevation="@(selected ? 4 : 1)"
+                                      Style="@(selected ? $"border:2px solid {GetLevelColor(c.CompetencyLevel)}; cursor:pointer;" : "border:2px solid transparent; cursor:pointer;")"
+                                      Class="pa-4"
+                                      @onclick="() => ToggleCompetency(c.CompetencyId)">
+                                <MudText Typo="Typo.subtitle2">@c.Skill</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                    @c.CompetencyLevel · @c.JobPosition
+                                </MudText>
+                            </MudPaper>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </div>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Loading="_loading"
+                       Disabled="_selectedCompetencies.Count == 0"
+                       OnClick="ConfirmGenerateSelectedAsync">
+                Generar (@_selectedCompetencies.Count)
+            </MudButton>
+        }
+    </MudTabPanel>
+
+</MudTabs>
+
+@if (_error is not null)
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_result is not null)
+{
+    <div class="alert alert-success">
+        Proceso completado — @_result.Generated de @_result.Requested generadas correctamente.
+    </div>
+    <div class="stat-row">
+        <div class="stat-box stat-requested">
+            <div class="stat-number">@_result.Requested</div>
+            <div class="stat-label">Solicitadas</div>
+        </div>
+        <div class="stat-box stat-generated">
+            <div class="stat-number">@_result.Generated</div>
+            <div class="stat-label">Generadas</div>
+        </div>
+        <div class="stat-box stat-failed">
+            <div class="stat-number">@_result.Failed</div>
+            <div class="stat-label">Fallidas</div>
+        </div>
+    </div>
+}
+
+</MudPaper>
+
+@code {
+    private bool _loading;
+    private bool _loadingCompetencies;
+    private string? _error;
+    private GenerateQuestionsResult? _result;
+    private List<CompetencyModel> _competencies = [];
+    private HashSet<int> _selectedCompetencies = [];
+    private int _tabIndex;
+
+    protected override async Task OnAfterRenderAsync(bool pFirstRender)
+    {
+        if (pFirstRender)
+        {
+            await LoadCompetencies();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadCompetencies()
+    {
+        _loadingCompetencies = true;
+        _competencies = await CompetencyService.GetCompetenciesAsync();
+        _loadingCompetencies = false;
+    }
+
+    private static string GetLevelColor(string pLevel) => pLevel?.ToLowerInvariant() switch
+    {
+        "básico"   or "basico" => "#594AE2",
+        "intermedio"           => "#FF4081",
+        "avanzado"             => "#1EC8A0",
+        _                      => "#E0DDD6"
+    };
+
+    private void ToggleCompetency(int pId)
+    {
+        if (!_selectedCompetencies.Remove(pId))
+            _selectedCompetencies.Add(pId);
+    }
+
+    private void Reset()
+    {
+        _result = null;
+        _error = null;
+        _selectedCompetencies = [];
+    }
+
+    private async Task ConfirmGenerateAllAsync()
+    {
+        var parameters = new DialogParameters<PopUp>
+        {
+            { x => x.PopUpModel, new PopUpModel
+                {
+                    Type       = PopUpType.Confirm,
+                    Title      = "Generar preguntas",
+                    Message    = "Se generará una pregunta por cada competencia registrada. ¿Continuar?",
+                    ButtonText = "Generar",
+                    Color      = Color.Primary
+                }
+            }
+        };
+        var dialog = await DialogService.ShowAsync<PopUp>(string.Empty, parameters);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+            await GenerateAll();
+    }
+
+    private async Task ConfirmGenerateSelectedAsync()
+    {
+        var parameters = new DialogParameters<PopUp>
+        {
+            { x => x.PopUpModel, new PopUpModel
+                {
+                    Type       = PopUpType.Confirm,
+                    Title      = "Generar preguntas",
+                    Message    = $"Se generará una pregunta para {_selectedCompetencies.Count} competencia(s) seleccionada(s). ¿Continuar?",
+                    ButtonText = "Generar",
+                    Color      = Color.Primary
+                }
+            }
+        };
+        var dialog = await DialogService.ShowAsync<PopUp>(string.Empty, parameters);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+            await GenerateSelected();
+    }
+
+    private async Task GenerateSelected()
+    {
+        _error  = null;
+        _result = null;
+        _loading = true;
+
+        _result = await QuestionService.GenerateSelectedQuestionsAsync(_selectedCompetencies);
+        if (_result is null)
+            _error = "No se pudieron generar las preguntas. Intenta de nuevo.";
+
+        _loading = false;
+    }
+
+    private async Task GenerateAll()
+    {
+        _error  = null;
+        _result = null;
+        _loading = true;
+
+        _result = await QuestionService.GenerateAllQuestionsAsync();
+        if (_result is null)
+            _error = "No se pudieron generar las preguntas. Intenta de nuevo.";
+
+        _loading = false;
+    }
+}

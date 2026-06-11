@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="Examen.Api/Examen.Api.csproj" />
+  <Project Path="Examen.Data/Examen.Data.csproj" />
+  <Project Path="Examen.Database/Examen.Database.sqlproj" Id="3e1959b5-5c6b-4bbb-9521-21b631d54fc1">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="Examen.Models/Examen.Models.csproj" />
+  <Project Path="Examen.Services/Examen.Services.csproj" />
+  <Project Path="Examen.Web/Examen.Web.csproj" />
+</Solution>

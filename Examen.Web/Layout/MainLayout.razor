@@ -1,0 +1,83 @@
+@inherits LayoutComponentBase
+@inject IAuthService AuthService
+@inject ExamenAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<MudThemeProvider Theme="@AppTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+@if (!_isAuthenticated)
+{
+    @Body
+}
+else
+{
+    <div class="shell">
+        <header class="topbar">
+            <a href="/" class="topbar-brand">
+                <span class="brand-dot"></span>
+                ExamenApp
+            </a>
+            <nav class="topbar-nav">
+                <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">Inicio</NavLink>
+                @if (_role == "Admin")
+                {
+                    <NavLink class="nav-link" href="/questions/competencies">Competencias</NavLink>
+                    <NavLink class="nav-link" href="/questions/generate">Preguntas</NavLink>
+                    <NavLink class="nav-link" href="/users">Sesiones de usuarios</NavLink>
+                    <NavLink class="nav-link" href="admin/postulantes/registro">Registro de postulantes</NavLink>
+
+
+                }
+                @if (_role == "Postulante")
+                {
+                    <NavLink class="nav-link" href="/exam/start">Empezar examen</NavLink>
+                    <NavLink class="nav-link" href="/exam/results">Resultado</NavLink>
+                    <NavLink class="nav-link" href="/exam/questions/next_steps">Proximos pasos</NavLink>
+                }
+            </nav>
+            <div class="topbar-user">
+                <div class="user-badge">
+                    <div class="avatar">U</div>
+                    @_firstName
+                </div>
+                <button class="btn btn-ghost btn-sm" @onclick="Logout">Salir</button>
+            </div>
+        </header>
+        <main class="main-content">
+            @Body
+        </main>
+    </div>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthStateTask { get; set; } = default!;
+
+    private bool _isAuthenticated;
+    private string? _firstName;
+    private string? _role;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var state = await AuthStateTask;
+        _isAuthenticated = state.User.Identity?.IsAuthenticated == true;
+        _firstName       = state.User.FindFirst("first_name")?.Value;
+        _role            = state.User.FindFirst("role")?.Value;
+
+        if (!_isAuthenticated && Nav.ToBaseRelativePath(Nav.Uri).Length > 0 && !Nav.Uri.Contains("/login"))
+            Nav.NavigateTo("/login");
+
+        if (_isAuthenticated && Nav.Uri.Contains("/login"))
+            Nav.NavigateTo("/", replace: true);
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        await AuthStateProvider.MarkUserAsLoggedOutAsync();
+        Nav.NavigateTo("/");
+    }
+}
